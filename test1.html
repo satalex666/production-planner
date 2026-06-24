@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Вариант 1: Горизонтальная схема</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #1a3a5c; font-family: Arial, sans-serif; padding: 20px; color: #fff; }
+  h1 { text-align: center; color: #ffdd99; margin-bottom: 20px; }
+  .scheme-container { background: #2a4a6c; border-radius: 12px; padding: 30px 20px; overflow-x: auto; }
+  .scheme { display: flex; flex-direction: row; justify-content: space-around; gap: 20px; min-height: 400px; }
+  .column { display: flex; flex-direction: column; justify-content: center; gap: 30px; flex: 1; min-width: 120px; }
+  .column-label { text-align: center; font-weight: bold; color: #aaccff; margin-bottom: 10px; font-size: 14px; text-transform: uppercase; }
+  .node { background: #1e3a5a; border: 2px solid #4a7a9c; border-radius: 8px; padding: 10px 12px; text-align: center; cursor: pointer; transition: 0.2s; box-shadow: 0 2px 8px rgba(0,0,0,0.3); min-width: 100px; user-select: none; }
+  .node:hover { background: #3a5a7c; transform: scale(1.02); }
+  .node .title { font-weight: bold; font-size: 14px; color: #fff; }
+  .node .sub { font-size: 12px; color: #bbddff; margin-top: 4px; }
+  .node .balance { font-size: 12px; font-weight: bold; margin-top: 4px; }
+  .node .balance.surplus { color: #88ff88; }
+  .node .balance.deficit { color: #ff6b6b; }
+  .node .balance.equal { color: #ddeeff; }
+  .node.crossed { text-decoration: line-through; text-decoration-color: #ff4444; opacity: 0.5; }
+  .node.raw { border-color: #ffaa66; background: #2a4a3c; }
+  .node.intermediate { border-color: #66ccff; background: #1e4a6c; }
+  .node.final { border-color: #ffdd99; background: #4a3c2a; }
+  .lines-svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+  .lines-svg line { stroke: #88bbdd; stroke-width: 2; stroke-dasharray: 4 4; }
+  .lines-svg line.solid { stroke-dasharray: none; }
+  .legend { display: flex; gap: 20px; justify-content: center; margin: 15px 0 5px; font-size: 13px; flex-wrap: wrap; }
+  .legend span { display: inline-block; width: 16px; height: 16px; border-radius: 4px; margin-right: 6px; vertical-align: middle; }
+  .legend .raw { background: #2a4a3c; border: 1px solid #ffaa66; }
+  .legend .intermediate { background: #1e4a6c; border: 1px solid #66ccff; }
+  .legend .final { background: #4a3c2a; border: 1px solid #ffdd99; }
+</style>
+</head>
+<body>
+<h1>📊 Горизонтальная блочная схема</h1>
+<div class="legend">
+  <span class="raw"></span> Сырьё
+  <span class="intermediate"></span> Промежуточные
+  <span class="final"></span> Конечные
+  <span style="color:#88ff88;">🟢</span> Избыток
+  <span style="color:#ff6b6b;">🔴</span> Дефицит
+</div>
+<div class="scheme-container">
+  <div class="scheme" id="schemeRoot">
+    <!-- колонки будут вставлены скриптом -->
+    <svg class="lines-svg" id="linesSvg"></svg>
+  </div>
+</div>
+<p style="text-align:center; margin-top:10px; font-size:13px; color:#88bbdd;">Клик по блоку — перечёркивание</p>
+<script>
+  // Данные такие же, как в прошлом тесте, повторяем
+  const nodesData = [
+    { id: 'drone1', label: 'Добывающий Дрон ×7', sub: 'Обломки Ксеноферрит. Руды\n420 шт/мин', balance: '', balanceClass: '', type: 'raw', column: 0 },
+    { id: 'drone2', label: 'Добывающий Дрон ×5', sub: 'Обломки Техниевой Руды\n300 шт/мин', balance: '', balanceClass: '', type: 'raw', column: 0 },
+    { id: 'drone3', label: 'Добывающий Дрон ×6', sub: 'Минеральные Породы\n360 шт/мин', balance: '', balanceClass: '', type: 'raw', column: 0 },
+    { id: 'pump', label: 'Насос ×1', sub: 'Вода\n999 шт/мин', balance: '', balanceClass: '', type: 'raw', column: 0 },
+    { id: 'crusher1', label: 'Дробилка ×5', sub: 'Ксеноферрит. Руда\n200 шт/мин', balance: '', balanceClass: '', type: 'intermediate', column: 1 },
+    { id: 'crusher2', label: 'Дробилка ×4', sub: 'Техниевая Руда\n160 шт/мин', balance: '', balanceClass: '', type: 'intermediate', column: 1 },
+    { id: 'crusher3', label: 'Дробилка ×12', sub: 'Гравий\n360 шт/мин', balance: '', balanceClass: '', type: 'intermediate', column: 1 },
+    { id: 'furnace1', label: 'Плавильная Печь ×7', sub: 'Ксеноферрит. Пластины\n210 шт/мин', balance: 'излишек 6', balanceClass: 'surplus', type: 'intermediate', column: 2 },
+    { id: 'furnace2', label: 'Плавильная Печь ×8', sub: 'Техиевые Трубки\n240 шт/мин', balance: 'дефицит 33', balanceClass: 'deficit', type: 'intermediate', column: 2 },
+    { id: 'furnace3', label: 'Плавильная Печь ×9', sub: 'Стекло\n108 шт/мин', balance: 'излишек 3', balanceClass: 'surplus', type: 'intermediate', column: 2 },
+    { id: 'assembler1', label: 'Сборщик 2 ×4', sub: 'Детали Оборудования\n240 шт/мин', balance: 'излишек 36', balanceClass: 'surplus', type: 'intermediate', column: 2 },
+    { id: 'assembler2', label: 'Сборщик 2 ×4', sub: 'Моток Проволки\n480 шт/мин', balance: '', balanceClass: '', type: 'intermediate', column: 2 },
+    { id: 'assembler3', label: 'Сборщик 2 ×9', sub: 'Электронные Компоненты\n270 шт/мин', balance: 'дефицит 33', balanceClass: 'deficit', type: 'intermediate', column: 2 },
+    { id: 'bot1', label: 'Бот-оператор', sub: '100 шт/мин', balance: '', balanceClass: '', type: 'final', column: 3 },
+    { id: 'bot2', label: 'Бот С Закусками', sub: '100 шт/мин', balance: '', balanceClass: '', type: 'final', column: 3 },
+  ];
+  const edges = [
+    ['drone1','crusher1'], ['drone2','crusher2'], ['drone3','crusher3'],
+    ['crusher1','furnace1'], ['crusher2','furnace2'], ['crusher3','furnace3'],
+    ['furnace1','assembler1'], ['furnace2','assembler2'], ['assembler2','assembler3'],
+    ['assembler3','bot1'], ['assembler1','bot1'], ['assembler1','bot2'],
+    ['furnace3','bot2'], ['pump','assembler3']
+  ];
+  // Построение
+  const scheme = document.getElementById('schemeRoot');
+  const svg = document.getElementById('linesSvg');
+  const columns = [[],[],[],[]];
+  nodesData.forEach(n => columns[n.column].push(n));
+  const colLabels = ['Сырьё', 'Переработка 1', 'Переработка 2', 'Конечные'];
+  columns.forEach((colNodes, idx) => {
+    const colDiv = document.createElement('div');
+    colDiv.className = 'column';
+    const label = document.createElement('div');
+    label.className = 'column-label';
+    label.textContent = colLabels[idx];
+    colDiv.appendChild(label);
+    colNodes.forEach(nodeData => {
+      const nodeDiv = document.createElement('div');
+      nodeDiv.className = `node ${nodeData.type}`;
+      nodeDiv.id = `node-${nodeData.id}`;
+      nodeDiv.innerHTML = `<div class="title">${nodeData.label}</div><div class="sub">${nodeData.sub.replace(/\n/g,' • ')}</div>`;
+      if (nodeData.balance) {
+        const bal = document.createElement('div');
+        bal.className = `balance ${nodeData.balanceClass}`;
+        bal.textContent = nodeData.balance;
+        nodeDiv.appendChild(bal);
+      }
+      nodeDiv.addEventListener('click', function(e) { e.stopPropagation(); this.classList.toggle('crossed'); });
+      colDiv.appendChild(nodeDiv);
+    });
+    scheme.appendChild(colDiv);
+  });
+  function drawLines() {
+    const rect = scheme.getBoundingClientRect();
+    svg.setAttribute('width', rect.width);
+    svg.setAttribute('height', rect.height);
+    svg.innerHTML = '';
+    edges.forEach(([fromId, toId]) => {
+      const fromEl = document.getElementById(`node-${fromId}`);
+      const toEl = document.getElementById(`node-${toId}`);
+      if (!fromEl || !toEl) return;
+      const fromRect = fromEl.getBoundingClientRect();
+      const toRect = toEl.getBoundingClientRect();
+      const x1 = fromRect.right - rect.left;
+      const y1 = fromRect.top + fromRect.height/2 - rect.top;
+      const x2 = toRect.left - rect.left;
+      const y2 = toRect.top + toRect.height/2 - rect.top;
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', x1);
+      line.setAttribute('y1', y1);
+      line.setAttribute('x2', x2);
+      line.setAttribute('y2', y2);
+      line.classList.add('solid');
+      svg.appendChild(line);
+    });
+  }
+  window.addEventListener('resize', drawLines);
+  setTimeout(drawLines, 100);
+  drawLines();
+</script>
+</body>
+</html>

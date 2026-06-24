@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Вариант 3: Круговая диаграмма потоков</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #1a3a5c; font-family: Arial, sans-serif; padding: 20px; color: #fff; }
+  h1 { text-align: center; color: #ffdd99; margin-bottom: 20px; }
+  .container { background: #2a4a6c; border-radius: 12px; padding: 30px; max-width: 1000px; margin: 0 auto; }
+  .sankey { display: flex; flex-direction: row; justify-content: space-between; align-items: stretch; height: 400px; position: relative; }
+  .column { display: flex; flex-direction: column; justify-content: space-around; flex: 1; padding: 0 10px; position: relative; }
+  .column-label { text-align: center; font-weight: bold; color: #aaccff; font-size: 14px; margin-bottom: 5px; }
+  .node { background: #1e3a5a; border-radius: 6px; padding: 6px 10px; text-align: center; cursor: pointer; font-size: 12px; border-left: 4px solid #4a7a9c; }
+  .node .title { font-weight: bold; }
+  .node .sub { font-size: 10px; color: #bbddff; }
+  .node .balance { font-size: 10px; font-weight: bold; }
+  .node .balance.surplus { color: #88ff88; }
+  .node .balance.deficit { color: #ff6b6b; }
+  .node.crossed { text-decoration: line-through; text-decoration-color: #ff4444; opacity: 0.5; }
+  .node.raw { border-left-color: #ffaa66; }
+  .node.intermediate { border-left-color: #66ccff; }
+  .node.final { border-left-color: #ffdd99; }
+  .flow { position: absolute; background: rgba(136, 187, 221, 0.3); border-radius: 4px; height: 8px; }
+  .legend { display: flex; gap: 20px; justify-content: center; margin: 15px 0; font-size: 13px; flex-wrap: wrap; }
+  .legend span { display: inline-block; width: 16px; height: 16px; border-radius: 4px; margin-right: 6px; vertical-align: middle; }
+  .legend .raw { background: #2a4a3c; border-left: 4px solid #ffaa66; }
+  .legend .intermediate { background: #1e4a6c; border-left: 4px solid #66ccff; }
+  .legend .final { background: #4a3c2a; border-left: 4px solid #ffdd99; }
+</style>
+</head>
+<body>
+<h1>📊 Круговая диаграмма потоков (Sankey-подобная)</h1>
+<div class="legend">
+  <span class="raw"></span> Сырьё
+  <span class="intermediate"></span> Промежуточные
+  <span class="final"></span> Конечные
+</div>
+<div class="container">
+  <div class="sankey" id="sankeyRoot">
+    <!-- колонки -->
+  </div>
+</div>
+<p style="text-align:center; margin-top:10px; font-size:13px; color:#88bbdd;">Клик по блоку — перечёркивание</p>
+<script>
+  const columns = [
+    { label: 'Сырьё', nodes: [
+      { id: 'drone1', label: 'Дроны ×7', sub: '420 шт/мин', type: 'raw' },
+      { id: 'drone2', label: 'Дроны ×5', sub: '300 шт/мин', type: 'raw' },
+      { id: 'drone3', label: 'Дроны ×6', sub: '360 шт/мин', type: 'raw' },
+      { id: 'pump', label: 'Насос ×1', sub: '999 шт/мин', type: 'raw' }
+    ]},
+    { label: 'Переработка', nodes: [
+      { id: 'crusher1', label: 'Дробилка ×5', sub: '200 шт/мин', type: 'intermediate' },
+      { id: 'crusher2', label: 'Дробилка ×4', sub: '160 шт/мин', type: 'intermediate' },
+      { id: 'crusher3', label: 'Дробилка ×12', sub: '360 шт/мин', type: 'intermediate' }
+    ]},
+    { label: 'Промежуточные', nodes: [
+      { id: 'furnace1', label: 'Плавильня ×7', sub: '210 шт/мин', type: 'intermediate' },
+      { id: 'furnace2', label: 'Плавильня ×8', sub: '240 шт/мин', type: 'intermediate' },
+      { id: 'furnace3', label: 'Плавильня ×9', sub: '108 шт/мин', type: 'intermediate' },
+      { id: 'assembler1', label: 'Сборщик ×4', sub: '240 шт/мин', type: 'intermediate' },
+      { id: 'assembler2', label: 'Сборщик ×4', sub: '480 шт/мин', type: 'intermediate' },
+      { id: 'assembler3', label: 'Сборщик ×9', sub: '270 шт/мин', type: 'intermediate' }
+    ]},
+    { label: 'Конечные', nodes: [
+      { id: 'bot1', label: 'Бот-оператор', sub: '100 шт/мин', type: 'final' },
+      { id: 'bot2', label: 'Бот С Закусками', sub: '100 шт/мин', type: 'final' }
+    ]}
+  ];
+  const sankey = document.getElementById('sankeyRoot');
+  columns.forEach((col, idx) => {
+    const colDiv = document.createElement('div');
+    colDiv.className = 'column';
+    const label = document.createElement('div');
+    label.className = 'column-label';
+    label.textContent = col.label;
+    colDiv.appendChild(label);
+    col.nodes.forEach(nodeData => {
+      const nodeDiv = document.createElement('div');
+      nodeDiv.className = `node ${nodeData.type}`;
+      nodeDiv.id = `node-${nodeData.id}`;
+      nodeDiv.innerHTML = `<div class="title">${nodeData.label}</div><div class="sub">${nodeData.sub}</div>`;
+      nodeDiv.addEventListener('click', function(e) { e.stopPropagation(); this.classList.toggle('crossed'); });
+      colDiv.appendChild(nodeDiv);
+    });
+    sankey.appendChild(colDiv);
+  });
+  // Простые линии-потоки (символические)
+  const flows = [
+    ['drone1','crusher1'], ['drone2','crusher2'], ['drone3','crusher3'],
+    ['crusher1','furnace1'], ['crusher2','furnace2'], ['crusher3','furnace3'],
+    ['furnace1','assembler1'], ['furnace2','assembler2'], ['assembler2','assembler3'],
+    ['assembler3','bot1'], ['assembler1','bot1'], ['assembler1','bot2'],
+    ['furnace3','bot2'], ['pump','assembler3']
+  ];
+  // Для красоты добавим линии через SVG, но для простоты покажем только текстом
+</script>
+</body>
+</html>

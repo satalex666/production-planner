@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Планировщик Foundry</title>
+  <style>
+    /* === ОБЩИЕ СТИЛИ === */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px;
+      background: #1a3a5c;
+      color: #ffffff;
+      overflow-y: auto;
+      padding-bottom: 50px;
+    }
+    h1, h2, h3, h4, label { color: #ffffff; }
+    .tab { overflow: hidden; border-bottom: 1px solid #4a7a9c; margin-bottom: 20px; }
+    .tab button { background: #2a4a6c; color: #fff; border: none; outline: none; cursor: pointer; padding: 10px 20px; font-size: 16px; transition: background 0.2s; }
+    .tab button:hover { background: #3a5a7c; }
+    .tab button.active { background: #4a7a9c; }
+    .tabcontent { display: none; background: transparent; }
+    .tabcontent.active { display: block; }
+
+    /* Список рецептов */
+    .building-group { margin-bottom: 15px; }
+    .building-title { color: #ffdd99; cursor: default; margin-bottom: 5px; border-bottom: 1px solid #4a7a9c; padding-bottom: 3px; }
+    .recipe-item { background: #2a4a6c; border-radius: 4px; margin-bottom: 4px; padding: 2px 8px; }
+    .recipe-header {
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      padding: 4px 0;
+      border-radius: 3px;
+      transition: background 0.1s;
+    }
+    .recipe-header:hover { background: #3a5a7c; }
+    .recipe-header .recipe-actions { display: flex; gap: 4px; flex-shrink: 0; margin-right: 8px; }
+    .recipe-header .recipe-actions button { padding: 2px 8px; font-size: 12px; background: #888; color: #fff; border: none; border-radius: 3px; cursor: pointer; }
+    .recipe-header .recipe-actions button:hover { background: #aaa; }
+    .recipe-header .recipe-actions .deleteBtn { background: #dc3545; }
+    .recipe-header .recipe-actions .deleteBtn:hover { background: #c82333; }
+    .recipe-header .expand-icon { margin-right: 6px; font-size: 12px; color: #aaccff; flex-shrink: 0; }
+    .recipe-header .recipe-name { flex: 1; color: #fff; font-weight: bold; margin-right: 8px; }
+    .recipe-header .recipe-summary { flex: 2; color: #bbddff; font-size: 13px; margin-right: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .recipe-details {
+      background: #1e3a5a;
+      padding: 6px 12px;
+      margin: 2px 0 8px 18px;
+      border-left: 2px solid #4a7a9c;
+      border-radius: 0 0 4px 4px;
+      color: #ddeeff;
+    }
+    .recipe-details p { margin: 4px 0; color: #ddeeff; }
+
+    /* Форма добавления рецепта */
+    .input-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin: 3px 0;
+      color: #fff;
+    }
+    .input-group label {
+      width: 120px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .input-group input[type="text"],
+    .input-group input[type="number"] {
+      padding: 4px 6px;
+      border: 1px solid #4a7a9c;
+      border-radius: 3px;
+      background: #eef5fa;
+      color: #000;
+    }
+    .input-group input[type="text"] { width: 200px; }
+    .input-group input[type="number"] { width: 80px; }
+
+    .resource-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 6px;
+      margin-bottom: 10px;
+      background: #1e3a5a;
+      padding: 8px;
+      border-radius: 4px;
+      border: 1px solid #4a7a9c;
+    }
+    .resource-grid .input-group {
+      margin: 0;
+      background: #2a4a6c;
+      padding: 4px 8px;
+      border-radius: 3px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .resource-grid .input-group label {
+      width: 80px;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+    .resource-grid .input-group input[type="text"] { width: 100%; min-width: 0; }
+    .resource-grid .input-group input[type="number"] { width: 80px; flex-shrink: 0; }
+
+    /* Кастомный дропдаун */
+    .dropdown-wrapper {
+      position: relative;
+      display: inline-block;
+      width: 400px;
+    }
+    .dropdown-wrapper input[type="text"] {
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .dropdown-list {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      background: #fff;
+      border: 1px solid #4a7a9c;
+      border-top: none;
+      max-height: 300px;
+      overflow-y: auto;
+      z-index: 1000;
+      display: none;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+      width: 100%;
+    }
+    .dropdown-list .option {
+      padding: 4px 8px;
+      cursor: pointer;
+      color: #000;
+      font-size: 14px;
+    }
+    .dropdown-list .option:hover { background: #4a7a9c; color: #fff; }
+    .dropdown-list .option:not(:last-child) { border-bottom: 1px solid #ddd; }
+    .resource-grid .dropdown-wrapper { width: 100%; }
+
+    /* Кликабельные строки (текстовый режим) */
+    .plan-item {
+      cursor: pointer;
+      user-select: none;
+      transition: opacity 0.2s, color 0.2s;
+      padding: 2px 0;
+      border-radius: 3px;
+    }
+    .plan-item:hover { background: rgba(255,255,255,0.05); }
+    .plan-item.crossed {
+      text-decoration: line-through;
+      text-decoration-color: #ff4444;
+      color: #ff6b6b;
+      opacity: 0.7;
+    }
+
+    .result-surplus { color: #88ff88; font-weight: bold; }
+    .result-deficit { color: #ff4444; font-weight: bold; }
+    .result-balanced { color: #ddeeff; }
+
+    button {
+      background: #888;
+      color: #fff;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button:hover { background: #aaa; }
+    button:active { background: #666; }
+    .deleteBtn { background: #dc3545; }
+    .deleteBtn:hover { background: #c82333; }
+    .editBtn { background: #888; }
+    .editBtn:hover { background: #aaa; }
+
+    .result-box {
+      background: #2a4a6c;
+      color: #fff;
+      padding: 15px;
+      border-radius: 5px;
+      border: 1px solid #4a7a9c;
+      white-space: pre-wrap;
+      font-family: monospace;
+      font-size: 14px;
+      max-height: 600px;
+      overflow-y: auto;
+    }
+    .result-highlight-count { color: #ffdd99; }
+    .result-highlight-surplus { color: #88ff88; }
+    .result-highlight-resource { color: #88ddff; }
+    .result-highlight-energy { color: #ffaa88; }
+    #addMessage { color: #aaffaa; margin-top: 10px; }
+
+    /* Стили для целей (множественное планирование) */
+    .target-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 6px;
+      margin-bottom: 10px;
+      background: #1e3a5a;
+      padding: 8px;
+      border-radius: 4px;
+      border: 1px solid #4a7a9c;
+    }
+    .target-grid .input-group {
+      margin: 0;
+      background: #2a4a6c;
+      padding: 4px 8px;
+      border-radius: 3px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .target-grid .input-group label { width: 80px; font-size: 13px; flex-shrink: 0; }
+    .target-grid .input-group input[type="text"] { width: 100%; min-width: 0; }
+    .target-grid .input-group input[type="number"] { width: 80px; flex-shrink: 0; }
+    .target-grid .dropdown-wrapper { width: 100%; }
+    .target-grid .deleteTargetBtn {
+      background: #dc3545;
+      padding: 4px 8px;
+      font-size: 12px;
+      border: none;
+      color: #fff;
+      border-radius: 3px;
+      cursor: pointer;
+    }
+    .target-grid .deleteTargetBtn:hover { background: #c82333; }
+
+    /* Переключатель вида */
+    .view-btn {
+      background: #4a6a8a;
+      padding: 6px 16px;
+      border-radius: 4px;
+      border: 2px solid transparent;
+      cursor: pointer;
+      color: #fff;
+      transition: 0.2s;
+      font-size: 14px;
+    }
+    .view-btn.active {
+      border-color: #ffdd99;
+      background: #3a5a7a;
+    }
+    .view-btn:hover { background: #5a7a9a; }
+
+    /* Стили для схемы (графический режим) */
+    .node.highlight { border-color: #ffdd99; box-shadow: 0 0 12px #ffdd99; }
+    .node.faded { opacity: 0.25; }
+    .lines-svg polyline { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; transition: all 0.2s; }
+    .lines-svg polyline.faded { opacity: 0.2; }
+    .lines-svg polyline.highlight {
+      stroke-width: 4.5;
+      filter: drop-shadow(0 0 8px currentColor);
+    }
+  </style>
+</head>
+<body>
+
+<h1>📋 Планировщик производства для Foundry</h1>
+
+<div class="tab">
+  <button class="tablink active" data-tab="list">Список рецептов</button>
+  <button class="tablink" data-tab="add">➕ Добавить рецепт</button>
+  <button class="tablink" data-tab="plan">🔧 Планировщик</button>
+</div>
+
+<!-- Вкладка: Список рецептов -->
+<div id="list" class="tabcontent active">
+  <h2>Все рецепты</h2>
+  <div id="recipeList"></div>
+  <button id="exportBtn">📤 Экспортировать как текст</button>
+</div>
+
+<!-- Вкладка: Добавление рецепта -->
+<div id="add" class="tabcontent">
+  <h2>Добавить новый рецепт</h2>
+  <form id="recipeForm">
+    <div class="input-group">
+      <label>Название рецепта:</label>
+      <div class="dropdown-wrapper"><input type="text" id="recipeName" required></div>
+    </div>
+    <div class="input-group">
+      <label>Здание:</label>
+      <div class="dropdown-wrapper"><input type="text" id="buildingName" required></div>
+    </div>
+    <div class="input-group">
+      <label>Скорость выхода одной машины (шт/мин):</label>
+      <input type="number" id="rateOut" required step="any" min="0.01">
+    </div>
+    <div class="input-group">
+      <label>Энергопотребление (кВт/мин):</label>
+      <input type="number" id="energyPerMachine" step="any" min="0" value="0">
+    </div>
+
+    <h4>Входные ресурсы (до 8):</h4>
+    <div id="inputsContainer" class="resource-grid"></div>
+    <button type="button" id="addInputBtn">➕ Добавить вход</button>
+
+    <h4>Выходные ресурсы (до 8):</h4>
+    <div id="outputsContainer" class="resource-grid"></div>
+    <button type="button" id="addOutputBtn">➕ Добавить выход</button>
+
+    <br><br>
+    <button type="submit">💾 Сохранить рецепт</button>
+  </form>
+  <div id="addMessage"></div>
+</div>
+
+<!-- Вкладка: Планировщик -->
+<div id="plan" class="tabcontent">
+  <h2>Расчёт производства</h2>
+
+  <!-- Переключатель вида -->
+  <div style="display: flex; gap: 10px; align-items: center; margin: 10px 0 15px;">
+    <span style="color: #fff; font-weight: bold;">Вид:</span>
+    <button id="viewTextBtn" class="view-btn active" data-view="text">📄 Текст</button>
+    <button id="viewGraphBtn" class="view-btn" data-view="graph">📊 Схема</button>
+  </div>
+
+  <!-- Одиночный расчёт -->
+  <div class="input-group">
+    <label>Какой ресурс нужно получить?</label>
+    <div class="dropdown-wrapper"><input type="text" id="targetResource" placeholder="Начните вводить или выберите из списка"></div>
+  </div>
+  <div class="input-group">
+    <label>Целевая скорость (шт/мин):</label>
+    <input type="number" id="targetRate" placeholder="120" step="any" min="0.01">
+  </div>
+  <button id="calculateBtn">🔍 Рассчитать</button>
+  <br><br>
+
+  <!-- Множественное планирование -->
+  <hr style="border-color: #4a7a9c; margin: 20px 0;">
+  <h3>Множественное планирование (глобальная оптимизация)</h3>
+  <div id="targetsContainer" class="target-grid"></div>
+  <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
+    <button type="button" id="addTargetBtn">➕ Добавить цель</button>
+    <button type="button" id="clearTargetsBtn" style="background: #dc3545;">🗑 Очистить все цели</button>
+  </div>
+  <button id="calculateAllBtn" style="background: #28a745;">🔍 Рассчитать всё</button>
+  <br><br>
+
+  <h3>Результат:</h3>
+  <div id="planResult" class="result-box">Пока ничего не рассчитано.</div>
+  <button id="exportPlanBtn">📤 Экспортировать план</button>
+</div>
+
+<script src="renderer.js"></script>
+</body>
+</html>

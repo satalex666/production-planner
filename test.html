@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Подсветка пути с выделением линий</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #1a3a5c; font-family: Arial, sans-serif; padding: 20px; color: #fff; min-height: 100vh; display: flex; flex-direction: column; align-items: center; }
+h1 { margin-bottom: 10px; color: #ffdd99; text-align: center; font-size: 22px; }
+.toolbar { display: flex; justify-content: space-between; width: 100%; max-width: 1400px; margin-bottom: 10px; flex-wrap: wrap; gap: 10px; }
+.toolbar .legend { display: flex; gap: 15px; font-size: 12px; flex-wrap: wrap; align-items: center; }
+.toolbar .legend span { display: inline-block; width: 20px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.toolbar .legend .line-bot1 { background: #ff6b8a; height: 4px; }
+.toolbar .legend .line-bot2 { background: #6bc8ff; height: 4px; }
+.toolbar .legend .line-common { background: #aaaaaa; height: 4px; }
+.toolbar .legend .raw { background: #ffaa66; height: 12px; width: 12px; border-radius: 50%; display: inline-block; }
+.toolbar .legend .intermediate { background: #66ccff; height: 12px; width: 12px; border-radius: 50%; display: inline-block; }
+.toolbar .legend .final { background: #ffdd99; height: 12px; width: 12px; border-radius: 50%; display: inline-block; }
+.toolbar .legend .surplus { color: #88ff88; }
+.toolbar .legend .deficit { color: #ff6b6b; }
+.btn-reset { background: #dc3545; border: none; color: #fff; padding: 6px 16px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+.btn-reset:hover { background: #c82333; }
+.info { font-size: 13px; color: #88bbdd; margin-bottom: 5px; text-align: center; }
+.scheme-container { background: #2a4a6c; border-radius: 12px; padding: 30px 20px; width: 100%; max-width: 1400px; overflow-x: auto; position: relative; min-height: 700px; }
+.scheme { display: flex; flex-direction: row; align-items: stretch; justify-content: flex-start; gap: 20px; position: relative; min-height: 700px; padding-bottom: 40px; }
+.column { display: flex; flex-direction: column; justify-content: center; gap: 35px; flex: 0 0 160px; min-width: 140px; position: relative; }
+.column-label { text-align: center; font-weight: bold; color: #aaccff; margin-bottom: 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; white-space: nowrap; }
+.node { background: #1e3a5a; border: 2px solid #4a7a9c; border-radius: 8px; padding: 8px 10px; text-align: center; cursor: pointer; transition: all 0.2s; box-shadow: 0 2px 8px rgba(0,0,0,0.3); min-width: 100px; user-select: none; position: relative; z-index: 2; font-size: 12px; }
+.node:hover { background: #3a5a7c; transform: scale(1.02); }
+.node .title { font-weight: bold; font-size: 13px; color: #fff; line-height: 1.3; }
+.node .sub { font-size: 11px; color: #bbddff; margin-top: 2px; line-height: 1.2; }
+.node .balance { font-size: 11px; font-weight: bold; margin-top: 2px; }
+.node .balance.surplus { color: #88ff88; }
+.node .balance.deficit { color: #ff6b6b; }
+.node .balance.equal { color: #ddeeff; }
+.node.crossed { text-decoration: line-through; text-decoration-color: #ff4444; opacity: 0.5; }
+.node.raw { border-color: #ffaa66; background: #2a4a3c; }
+.node.intermediate { border-color: #66ccff; background: #1e4a6c; }
+.node.final { border-color: #ffdd99; background: #4a3c2a; }
+.node.highlight { border-color: #ffdd99; box-shadow: 0 0 12px #ffdd99; }
+.node.faded { opacity: 0.25; }
+
+.lines-svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+.lines-svg polyline { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; transition: all 0.2s; }
+.lines-svg polyline.faded { opacity: 0.2; }
+/* Новый стиль для подсвеченных линий */
+.lines-svg polyline.highlight {
+  stroke-width: 4.5;
+  filter: drop-shadow(0 0 8px currentColor);
+}
+</style>
+</head>
+<body>
+<h1>📊 Подсветка пути с выделением линий</h1>
+<div class="toolbar">
+  <div class="legend">
+    <span class="raw"></span> Сырьё
+    <span class="intermediate"></span> Промежуточные
+    <span class="final"></span> Конечные
+    <span class="line-bot1"></span> Бот-оператор
+    <span class="line-bot2"></span> Бот С Закусками
+    <span class="line-common"></span> Общий путь
+    <span class="surplus">🟢 Избыток</span>
+    <span class="deficit">🔴 Дефицит</span>
+  </div>
+  <button class="btn-reset" id="resetBtn">🔄 Сбросить подсветку</button>
+</div>
+<div class="info" id="infoText">Клик по боту подсветит все связанные этапы и линии. Клик по блоку — зачёркивание.</div>
+<div class="scheme-container">
+  <div class="scheme" id="schemeRoot">
+    <svg class="lines-svg" id="linesSvg"></svg>
+  </div>
+</div>
+
+<script>
+// ---- Данные (общий план для двух ботов) ----
+const nodesData = [
+  { id: 'drone_xeno', label: 'Добывающий Дрон ×5', sub: 'Обломки Ксеноферрит.\n420 шт/мин', balance: '', balanceClass: '', type: 'raw', column: 0 },
+  { id: 'drone_tech', label: 'Добывающий Дрон ×3', sub: 'Обломки Техниевой\n180 шт/мин', balance: '', balanceClass: '', type: 'raw', column: 0 },
+  { id: 'drone_mineral', label: 'Добывающий Дрон ×4', sub: 'Минеральные Породы\n240 шт/мин', balance: '', balanceClass: '', type: 'raw', column: 0 },
+  { id: 'pump_olium', label: 'Насос-качалка ×1', sub: 'Сырой Олюмит\n1500 шт/мин', balance: '', balanceClass: '', type: 'raw', column: 0 },
+  { id: 'crusher_xeno', label: 'Дробилка ×3', sub: 'Ксеноферрит. Руда\n120 шт/мин', balance: '', balanceClass: '', type: 'intermediate', column: 1 },
+  { id: 'crusher_tech', label: 'Дробилка ×2', sub: 'Техниевая Руда\n80 шт/мин', balance: '', balanceClass: '', type: 'intermediate', column: 1 },
+  { id: 'crusher_gravel', label: 'Дробилка ×4', sub: 'Гравий\n120 шт/мин', balance: '', balanceClass: '', type: 'intermediate', column: 1 },
+  { id: 'refinery_olium', label: 'Рект. Колонна ×1', sub: 'Жидкий Полимер\n1125 шт/мин', balance: '', balanceClass: '', type: 'intermediate', column: 1 },
+  { id: 'furnace_plates', label: 'Плавильная Печь ×4', sub: 'Ксеноферрит. Пластины\n120 шт/мин', balance: 'излишек 0', balanceClass: 'equal', type: 'intermediate', column: 2 },
+  { id: 'furnace_tubes', label: 'Плавильная Печь ×3', sub: 'Техиевые Трубки\n90 шт/мин', balance: 'дефицит 15', balanceClass: 'deficit', type: 'intermediate', column: 2 },
+  { id: 'furnace_glass', label: 'Плавильная Печь ×3', sub: 'Стекло\n36 шт/мин', balance: 'излишек 1', balanceClass: 'surplus', type: 'intermediate', column: 2 },
+  { id: 'caster_plastic', label: 'Летейная Машина ×2', sub: 'Полимерная Плита\n60 шт/мин', balance: 'излишек 6', balanceClass: 'surplus', type: 'intermediate', column: 2 },
+  { id: 'assembler_wire', label: 'Сборщик 2 ×1', sub: 'Моток Проволки\n120 шт/мин', balance: '', balanceClass: '', type: 'intermediate', column: 2 },
+  { id: 'assembler_parts', label: 'Сборщик 2 ×3', sub: 'Детали Оборудования\n180 шт/мин', balance: 'излишек 30', balanceClass: 'surplus', type: 'intermediate', column: 3 },
+  { id: 'assembler_elec', label: 'Сборщик 2 ×4', sub: 'Электронные Компоненты\n120 шт/мин', balance: 'дефицит 10', balanceClass: 'deficit', type: 'intermediate', column: 3 },
+  { id: 'assembler_pcb', label: 'Сборщик 2 ×2', sub: 'Печатная Плата\n36 шт/мин', balance: '', balanceClass: '', type: 'intermediate', column: 3 },
+  { id: 'bot_operator', label: 'Бот-оператор', sub: '100 шт/мин', balance: '', balanceClass: '', type: 'final', column: 4 },
+  { id: 'bot_snack', label: 'Бот С Закусками', sub: '100 шт/мин', balance: '', balanceClass: '', type: 'final', column: 4 },
+];
+
+// Связи (общие + раздельные)
+const edges = [
+  { from: 'drone_xeno', to: 'crusher_xeno', color: 'common' },
+  { from: 'drone_tech', to: 'crusher_tech', color: 'common' },
+  { from: 'drone_mineral', to: 'crusher_gravel', color: 'common' },
+  { from: 'pump_olium', to: 'refinery_olium', color: 'common' },
+  { from: 'crusher_xeno', to: 'furnace_plates', color: 'common' },
+  { from: 'crusher_tech', to: 'furnace_tubes', color: 'common' },
+  { from: 'crusher_gravel', to: 'furnace_glass', color: 'common' },
+  { from: 'refinery_olium', to: 'caster_plastic', color: 'common' },
+  { from: 'furnace_plates', to: 'assembler_parts', color: 'common' },
+  { from: 'furnace_tubes', to: 'assembler_wire', color: 'common' },
+  { from: 'assembler_wire', to: 'assembler_elec', color: 'common' },
+  { from: 'furnace_tubes', to: 'assembler_elec', color: 'common' },
+  { from: 'caster_plastic', to: 'assembler_pcb', color: 'common' },
+  { from: 'assembler_elec', to: 'assembler_pcb', color: 'common' },
+  // к ботам
+  { from: 'assembler_parts', to: 'bot_operator', color: 'bot1' },
+  { from: 'assembler_parts', to: 'bot_snack', color: 'bot2' },
+  { from: 'assembler_elec', to: 'bot_operator', color: 'bot1' },
+  { from: 'assembler_elec', to: 'bot_snack', color: 'bot2' },
+  { from: 'assembler_pcb', to: 'bot_operator', color: 'bot1' },
+  { from: 'furnace_glass', to: 'bot_snack', color: 'bot2' },
+];
+
+const colorMap = {
+  bot1: '#ff6b8a',
+  bot2: '#6bc8ff',
+  common: '#aaaaaa'
+};
+
+// ---- Построение схемы ----
+const scheme = document.getElementById('schemeRoot');
+const svg = document.getElementById('linesSvg');
+
+// Группируем по колонкам
+const cols = [[], [], [], [], []];
+nodesData.forEach(n => cols[n.column].push(n));
+const colLabels = ['Сырьё', 'Первичная', 'Вторичная', 'Третичная', 'Готовая'];
+
+cols.forEach((colNodes, idx) => {
+  const colDiv = document.createElement('div');
+  colDiv.className = 'column';
+  colDiv.dataset.column = idx;
+  const label = document.createElement('div');
+  label.className = 'column-label';
+  label.textContent = colLabels[idx];
+  colDiv.appendChild(label);
+
+  colNodes.forEach(nodeData => {
+    const nodeDiv = document.createElement('div');
+    nodeDiv.className = `node ${nodeData.type}`;
+    nodeDiv.id = `node-${nodeData.id}`;
+    nodeDiv.dataset.id = nodeData.id;
+    nodeDiv.innerHTML = `
+      <div class="title">${nodeData.label}</div>
+      <div class="sub">${nodeData.sub.replace(/\n/g, ' • ')}</div>
+      ${nodeData.balance ? `<div class="balance ${nodeData.balanceClass}">${nodeData.balance}</div>` : ''}
+    `;
+    // Клик для зачёркивания (все узлы)
+    nodeDiv.addEventListener('click', function(e) {
+      e.stopPropagation();
+      this.classList.toggle('crossed');
+    });
+    colDiv.appendChild(nodeDiv);
+  });
+  scheme.appendChild(colDiv);
+});
+
+// ---- Рисование линий (с подсветкой) ----
+function drawLines(highlightedNodeId = null) {
+  const rect = scheme.getBoundingClientRect();
+  svg.setAttribute('width', rect.width);
+  svg.setAttribute('height', rect.height);
+  svg.innerHTML = '';
+
+  // Получаем позиции колонок
+  const colRects = [];
+  document.querySelectorAll('.column').forEach(col => {
+    const r = col.getBoundingClientRect();
+    colRects.push({ left: r.left - rect.left, right: r.right - rect.left, top: r.top - rect.top, bottom: r.bottom - rect.top });
+  });
+
+  // Если подсветка включена, определяем активные узлы
+  let activeNodeIds = new Set();
+  if (highlightedNodeId) {
+    const visited = new Set();
+    const stack = [highlightedNodeId];
+    while (stack.length > 0) {
+      const currentId = stack.pop();
+      if (visited.has(currentId)) continue;
+      visited.add(currentId);
+      edges.forEach(e => {
+        if (e.to === currentId && !visited.has(e.from)) {
+          stack.push(e.from);
+        }
+      });
+    }
+    activeNodeIds = visited;
+  }
+
+  // Обрабатываем все рёбра
+  edges.forEach(({ from, to, color }) => {
+    const fromEl = document.getElementById(`node-${from}`);
+    const toEl = document.getElementById(`node-${to}`);
+    if (!fromEl || !toEl) return;
+
+    const fromRect = fromEl.getBoundingClientRect();
+    const toRect = toEl.getBoundingClientRect();
+
+    let y1 = fromRect.top + fromRect.height/2 - rect.top;
+    let y2 = toRect.top + toRect.height/2 - rect.top;
+
+    // Смещения для параллельности
+    let offset = 0;
+    if (color === 'bot1') offset = -30;
+    else if (color === 'bot2') offset = 30;
+    else offset = 0;
+    y1 += offset;
+    y2 += offset;
+
+    const x1 = fromRect.right - rect.left;
+    const x2 = toRect.left - rect.left;
+
+    const fromCol = parseInt(fromEl.closest('.column').dataset.column);
+    const toCol = parseInt(toEl.closest('.column').dataset.column);
+    const colGap = 20;
+    const colFrom = colRects[fromCol];
+    const colTo = colRects[toCol];
+    if (!colFrom || !colTo) return;
+
+    const midX = colFrom.right + colGap;
+
+    const points = [
+      [x1, y1],
+      [midX, y1],
+      [midX, y2],
+      [x2, y2]
+    ];
+
+    const polyline = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    polyline.setAttribute('points', points.map(p => p.join(',')).join(' '));
+    polyline.setAttribute('stroke', colorMap[color] || '#aaa');
+
+    // Определяем, активна ли линия
+    if (highlightedNodeId) {
+      const fromActive = activeNodeIds.has(from);
+      const toActive = activeNodeIds.has(to);
+      if (fromActive && toActive) {
+        polyline.classList.add('highlight'); // активная линия – яркая и толстая
+      } else {
+        polyline.classList.add('faded');
+      }
+    }
+
+    svg.appendChild(polyline);
+  });
+
+  // Обновляем затемнение узлов
+  document.querySelectorAll('.node').forEach(node => {
+    const id = node.dataset.id;
+    if (highlightedNodeId) {
+      if (activeNodeIds.has(id)) {
+        node.classList.remove('faded');
+        node.classList.add('highlight');
+      } else {
+        node.classList.add('faded');
+        node.classList.remove('highlight');
+      }
+    } else {
+      node.classList.remove('faded');
+      node.classList.remove('highlight');
+    }
+  });
+}
+
+// ---- Обработчики кликов по ботам ----
+document.getElementById('node-bot_operator').addEventListener('click', function(e) {
+  e.stopPropagation();
+  drawLines('bot_operator');
+  document.getElementById('infoText').textContent = 'Подсвечен путь для Бот-оператор (линии и узлы выделены). Нажмите на другого бота или кнопку "Сбросить".';
+});
+
+document.getElementById('node-bot_snack').addEventListener('click', function(e) {
+  e.stopPropagation();
+  drawLines('bot_snack');
+  document.getElementById('infoText').textContent = 'Подсвечен путь для Бот С Закусками (линии и узлы выделены). Нажмите на другого бота или кнопку "Сбросить".';
+});
+
+// ---- Сброс подсветки ----
+document.getElementById('resetBtn').addEventListener('click', function() {
+  drawLines(null);
+  document.getElementById('infoText').textContent = 'Клик по боту подсветит все связанные этапы и линии. Клик по блоку — зачёркивание.';
+});
+
+// ---- Первоначальная отрисовка ----
+drawLines(null);
+
+// Перерисовка при изменении размера
+window.addEventListener('resize', function() {
+  drawLines(null);
+});
+</script>
+</body>
+</html>

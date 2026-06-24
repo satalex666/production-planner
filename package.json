@@ -1,0 +1,14 @@
+{
+  "name": "production-planner",
+  "version": "1.0.0",
+  "description": "Планировщик производства для Foundry",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^28.0.0"
+  }
+}

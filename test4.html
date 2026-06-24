@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Вариант 4: Иерархическая таблица</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #1a3a5c; font-family: Arial, sans-serif; padding: 20px; color: #fff; }
+  h1 { text-align: center; color: #ffdd99; margin-bottom: 20px; }
+  .table-container { background: #2a4a6c; border-radius: 12px; padding: 20px; overflow: auto; max-height: 600px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { background: #3a5a7c; color: #ffdd99; padding: 8px; text-align: left; border-bottom: 2px solid #4a7a9c; }
+  td { padding: 6px 8px; border-bottom: 1px solid #4a7a9c; vertical-align: middle; }
+  tr:hover { background: #3a5a7c; }
+  .level-0 { background: #2a4a3c; } /* сырьё */
+  .level-1 { background: #1e4a6c; } /* промежуточные */
+  .level-2 { background: #4a3c2a; } /* конечные */
+  .node-row { cursor: pointer; }
+  .node-row.crossed td { text-decoration: line-through; text-decoration-color: #ff4444; opacity: 0.5; }
+  .balance { font-weight: bold; }
+  .balance.surplus { color: #88ff88; }
+  .balance.deficit { color: #ff6b6b; }
+  .balance.equal { color: #ddeeff; }
+  .legend { display: flex; gap: 20px; justify-content: center; margin: 15px 0 5px; font-size: 13px; flex-wrap: wrap; }
+  .legend span { display: inline-block; width: 16px; height: 16px; border-radius: 4px; margin-right: 6px; vertical-align: middle; }
+  .legend .raw { background: #2a4a3c; border: 1px solid #ffaa66; }
+  .legend .intermediate { background: #1e4a6c; border: 1px solid #66ccff; }
+  .legend .final { background: #4a3c2a; border: 1px solid #ffdd99; }
+</style>
+</head>
+<body>
+<h1>📊 Иерархическая таблица</h1>
+<div class="legend">
+  <span class="raw"></span> Сырьё
+  <span class="intermediate"></span> Промежуточные
+  <span class="final"></span> Конечные
+</div>
+<div class="table-container">
+  <table>
+    <thead>
+      <tr><th>Уровень</th><th>Здание / Ресурс</th><th>Кол-во машин</th><th>Скорость (шт/мин)</th><th>Баланс</th></tr>
+    </thead>
+    <tbody id="tableBody">
+      <!-- строки будут вставлены скриптом -->
+    </tbody>
+  </table>
+</div>
+<p style="text-align:center; margin-top:10px; font-size:13px; color:#88bbdd;">Клик по строке — перечёркивание</p>
+<script>
+  const rows = [
+    { level: 0, resource: 'Обломки Ксеноферрит. Руды', building: 'Добывающий Дрон', count: 7, speed: 420, balance: '', balanceClass: '', type: 'raw' },
+    { level: 0, resource: 'Обломки Техниевой Руды', building: 'Добывающий Дрон', count: 5, speed: 300, balance: '', balanceClass: '', type: 'raw' },
+    { level: 0, resource: 'Минеральные Породы', building: 'Добывающий Дрон', count: 6, speed: 360, balance: '', balanceClass: '', type: 'raw' },
+    { level: 0, resource: 'Вода', building: 'Насос', count: 1, speed: 999, balance: '', balanceClass: '', type: 'raw' },
+    { level: 1, resource: 'Ксеноферрит. Руда', building: 'Дробилка', count: 5, speed: 200, balance: '', balanceClass: '', type: 'intermediate' },
+    { level: 1, resource: 'Техниевая Руда', building: 'Дробилка', count: 4, speed: 160, balance: '', balanceClass: '', type: 'intermediate' },
+    { level: 1, resource: 'Гравий', building: 'Дробилка', count: 12, speed: 360, balance: '', balanceClass: '', type: 'intermediate' },
+    { level: 2, resource: 'Ксеноферрит. Пластины', building: 'Плавильная Печь', count: 7, speed: 210, balance: 'излишек 6', balanceClass: 'surplus', type: 'intermediate' },
+    { level: 2, resource: 'Техиевые Трубки', building: 'Плавильная Печь', count: 8, speed: 240, balance: 'дефицит 33', balanceClass: 'deficit', type: 'intermediate' },
+    { level: 2, resource: 'Стекло', building: 'Плавильная Печь', count: 9, speed: 108, balance: 'излишек 3', balanceClass: 'surplus', type: 'intermediate' },
+    { level: 2, resource: 'Детали Оборудования', building: 'Сборщик 2', count: 4, speed: 240, balance: 'излишек 36', balanceClass: 'surplus', type: 'intermediate' },
+    { level: 2, resource: 'Моток Проволки', building: 'Сборщик 2', count: 4, speed: 480, balance: '', balanceClass: '', type: 'intermediate' },
+    { level: 2, resource: 'Электронные Компоненты', building: 'Сборщик 2', count: 9, speed: 270, balance: 'дефицит 33', balanceClass: 'deficit', type: 'intermediate' },
+    { level: 3, resource: 'Бот-оператор', building: 'Сборщик 2', count: 0, speed: 100, balance: '', balanceClass: '', type: 'final' },
+    { level: 3, resource: 'Бот С Закусками', building: 'Сборщик 2', count: 0, speed: 100, balance: '', balanceClass: '', type: 'final' }
+  ];
+  const tbody = document.getElementById('tableBody');
+  rows.forEach(r => {
+    const tr = document.createElement('tr');
+    tr.className = `node-row level-${r.type === 'raw' ? 0 : (r.type === 'final' ? 2 : 1)}`;
+    tr.innerHTML = `
+      <td>${r.type === 'raw' ? 'Сырьё' : (r.type === 'final' ? 'Конечный' : 'Промежуточный')}</td>
+      <td>${r.resource}</td>
+      <td>${r.count > 0 ? r.count : '—'}</td>
+      <td>${r.speed}</td>
+      <td class="balance ${r.balanceClass}">${r.balance || '—'}</td>
+    `;
+    tr.addEventListener('click', function(e) { this.classList.toggle('crossed'); });
+    tbody.appendChild(tr);
+  });
+</script>
+</body>
+</html>

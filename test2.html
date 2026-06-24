@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Вариант 2: Вертикальное дерево</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #1a3a5c; font-family: Arial, sans-serif; padding: 20px; color: #fff; }
+  h1 { text-align: center; color: #ffdd99; margin-bottom: 20px; }
+  .tree-container { background: #2a4a6c; border-radius: 12px; padding: 30px 20px; overflow: auto; max-height: 700px; }
+  .tree { display: flex; flex-direction: column; align-items: center; }
+  .level { display: flex; flex-direction: row; justify-content: center; gap: 40px; flex-wrap: wrap; margin: 10px 0; position: relative; }
+  .level-label { width: 100%; text-align: center; font-weight: bold; color: #aaccff; font-size: 14px; text-transform: uppercase; margin-bottom: 5px; }
+  .node { background: #1e3a5a; border: 2px solid #4a7a9c; border-radius: 8px; padding: 8px 12px; text-align: center; cursor: pointer; min-width: 120px; box-shadow: 0 2px 8px rgba(0,0,0,0.3); }
+  .node:hover { background: #3a5a7c; }
+  .node .title { font-weight: bold; font-size: 13px; color: #fff; }
+  .node .sub { font-size: 11px; color: #bbddff; margin-top: 2px; }
+  .node .balance { font-size: 11px; font-weight: bold; margin-top: 2px; }
+  .node .balance.surplus { color: #88ff88; }
+  .node .balance.deficit { color: #ff6b6b; }
+  .node.crossed { text-decoration: line-through; text-decoration-color: #ff4444; opacity: 0.5; }
+  .node.raw { border-color: #ffaa66; background: #2a4a3c; }
+  .node.intermediate { border-color: #66ccff; background: #1e4a6c; }
+  .node.final { border-color: #ffdd99; background: #4a3c2a; }
+  .connector { display: flex; justify-content: center; align-items: center; color: #88bbdd; font-size: 20px; margin: 2px 0; }
+  .legend { display: flex; gap: 20px; justify-content: center; margin: 15px 0 5px; font-size: 13px; flex-wrap: wrap; }
+  .legend span { display: inline-block; width: 16px; height: 16px; border-radius: 4px; margin-right: 6px; vertical-align: middle; }
+  .legend .raw { background: #2a4a3c; border: 1px solid #ffaa66; }
+  .legend .intermediate { background: #1e4a6c; border: 1px solid #66ccff; }
+  .legend .final { background: #4a3c2a; border: 1px solid #ffdd99; }
+</style>
+</head>
+<body>
+<h1>📊 Вертикальное дерево (сверху вниз)</h1>
+<div class="legend">
+  <span class="raw"></span> Сырьё
+  <span class="intermediate"></span> Промежуточные
+  <span class="final"></span> Конечные
+  <span style="color:#88ff88;">🟢</span> Избыток
+  <span style="color:#ff6b6b;">🔴</span> Дефицит
+</div>
+<div class="tree-container">
+  <div class="tree" id="treeRoot"></div>
+</div>
+<p style="text-align:center; margin-top:10px; font-size:13px; color:#88bbdd;">Клик по блоку — перечёркивание</p>
+<script>
+  // Те же данные, но сгруппируем по уровням (условно)
+  // Уровни: 0 - сырьё, 1 - дробилки, 2 - плавильни, 3 - сборщики, 4 - боты
+  const levelData = [
+    { level: 0, label: 'Сырьё', nodes: [
+      { id: 'drone1', label: 'Добывающий Дрон ×7', sub: 'Обломки Ксеноферрит. Руды\n420 шт/мин', balance: '', balanceClass: '', type: 'raw' },
+      { id: 'drone2', label: 'Добывающий Дрон ×5', sub: 'Обломки Техниевой Руды\n300 шт/мин', balance: '', balanceClass: '', type: 'raw' },
+      { id: 'drone3', label: 'Добывающий Дрон ×6', sub: 'Минеральные Породы\n360 шт/мин', balance: '', balanceClass: '', type: 'raw' },
+      { id: 'pump', label: 'Насос ×1', sub: 'Вода\n999 шт/мин', balance: '', balanceClass: '', type: 'raw' }
+    ]},
+    { level: 1, label: 'Дробилки', nodes: [
+      { id: 'crusher1', label: 'Дробилка ×5', sub: 'Ксеноферрит. Руда\n200 шт/мин', balance: '', balanceClass: '', type: 'intermediate' },
+      { id: 'crusher2', label: 'Дробилка ×4', sub: 'Техниевая Руда\n160 шт/мин', balance: '', balanceClass: '', type: 'intermediate' },
+      { id: 'crusher3', label: 'Дробилка ×12', sub: 'Гравий\n360 шт/мин', balance: '', balanceClass: '', type: 'intermediate' }
+    ]},
+    { level: 2, label: 'Плавильни и сборщики', nodes: [
+      { id: 'furnace1', label: 'Плавильная Печь ×7', sub: 'Ксеноферрит. Пластины\n210 шт/мин', balance: 'излишек 6', balanceClass: 'surplus', type: 'intermediate' },
+      { id: 'furnace2', label: 'Плавильная Печь ×8', sub: 'Техиевые Трубки\n240 шт/мин', balance: 'дефицит 33', balanceClass: 'deficit', type: 'intermediate' },
+      { id: 'furnace3', label: 'Плавильная Печь ×9', sub: 'Стекло\n108 шт/мин', balance: 'излишек 3', balanceClass: 'surplus', type: 'intermediate' },
+      { id: 'assembler1', label: 'Сборщик 2 ×4', sub: 'Детали Оборудования\n240 шт/мин', balance: 'излишек 36', balanceClass: 'surplus', type: 'intermediate' },
+      { id: 'assembler2', label: 'Сборщик 2 ×4', sub: 'Моток Проволки\n480 шт/мин', balance: '', balanceClass: '', type: 'intermediate' },
+      { id: 'assembler3', label: 'Сборщик 2 ×9', sub: 'Электронные Компоненты\n270 шт/мин', balance: 'дефицит 33', balanceClass: 'deficit', type: 'intermediate' }
+    ]},
+    { level: 3, label: 'Конечные продукты', nodes: [
+      { id: 'bot1', label: 'Бот-оператор', sub: '100 шт/мин', balance: '', balanceClass: '', type: 'final' },
+      { id: 'bot2', label: 'Бот С Закусками', sub: '100 шт/мин', balance: '', balanceClass: '', type: 'final' }
+    ]}
+  ];
+  const tree = document.getElementById('treeRoot');
+  levelData.forEach(level => {
+    const levelDiv = document.createElement('div');
+    levelDiv.className = 'level';
+    const label = document.createElement('div');
+    label.className = 'level-label';
+    label.textContent = level.label;
+    levelDiv.appendChild(label);
+    level.nodes.forEach(nodeData => {
+      const nodeDiv = document.createElement('div');
+      nodeDiv.className = `node ${nodeData.type}`;
+      nodeDiv.id = `node-${nodeData.id}`;
+      nodeDiv.innerHTML = `<div class="title">${nodeData.label}</div><div class="sub">${nodeData.sub.replace(/\n/g,' • ')}</div>`;
+      if (nodeData.balance) {
+        const bal = document.createElement('div');
+        bal.className = `balance ${nodeData.balanceClass}`;
+        bal.textContent = nodeData.balance;
+        nodeDiv.appendChild(bal);
+      }
+      nodeDiv.addEventListener('click', function(e) { e.stopPropagation(); this.classList.toggle('crossed'); });
+      levelDiv.appendChild(nodeDiv);
+    });
+    tree.appendChild(levelDiv);
+    // Добавляем соединитель между уровнями
+    if (level.level < levelData.length-1) {
+      const connector = document.createElement('div');
+      connector.className = 'connector';
+      connector.textContent = '⬇';
+      tree.appendChild(connector);
+    }
+  });
+</script>
+</body>
+</html>
